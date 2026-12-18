@@ -28,7 +28,10 @@ jobs:
           ELECTRON_MIRROR: https://npmmirror.com/mirrors/electron/
 
       - name: Build Windows installers
-        run: npm run build:win
+        # --publish never：禁用 electron-builder 检测到 git tag 时的隐式发布，
+        # 否则它会尝试自己上传 GitHub 而找不到 GH_TOKEN 直接失败。
+        # 发布交给下面的 softprops/action-gh-release 步骤统一处理。
+        run: npm run build:win -- --publish never
         env:
           ELECTRON_MIRROR: https://npmmirror.com/mirrors/electron/
           ELECTRON_BUILDER_BINARIES_MIRROR: https://npmmirror.com/mirrors/electron-builder-binaries/
