@@ -26,6 +26,7 @@ export function Detail(): JSX.Element {
   const favorites = useApp((s) => s.favorites)
   const history = useApp((s) => s.history)
   const toggleFavorite = useApp((s) => s.toggleFavorite)
+  const startDownloads = useApp((s) => s.startDownloads)
 
   /**
    * 从搜索页点进来时数据在 search.results，从分类浏览点进来时在 browse.results。
@@ -50,6 +51,9 @@ export function Detail(): JSX.Element {
   const [lineIndex, setLineIndex] = useState(0)
   const [descOpen, setDescOpen] = useState(false)
   const [reversed, setReversed] = useState(false)
+  const [selectMode, setSelectMode] = useState(false)
+  const [selected, setSelected] = useState<Set<number>>(new Set())
+  const [downloading, setDownloading] = useState(false)
 
   /**
    * 点进来的那张卡上其实已经有片名、海报、备注了 —— 先拿它把详情页画出来。
@@ -279,6 +283,33 @@ export function Detail(): JSX.Element {
                 <Icon name="star" size={15} />
                 {favorited ? '已收藏' : '收藏'}
               </button>
+              <button
+                type="button"
+                className="btn"
+                disabled={downloading}
+                title="下载当前线路的全部剧集"
+                onClick={() => {
+                  const cur = detail.lines[lineIndex]
+                  if (!cur) return
+                  setDownloading(true)
+                  void startDownloads(
+                    cur.episodes.map((ep) => ({
+                      siteKey,
+                      siteName: detail.siteName,
+                      vodId,
+                      vodName: detail.vod_name,
+                      lineIndex,
+                      lineName: cur.name,
+                      epIndex: ep.index,
+                      epName: ep.name,
+                      rawUrl: ep.url
+                    }))
+                  ).finally(() => setDownloading(false))
+                }}
+              >
+                <Icon name="download" size={15} />
+                下载全部（{detail.lines[lineIndex]?.episodes.length ?? 0} 集）
+              </button>
               <span className="text-3 fs-12">
                 共 {detail.lines.length} 条线路，{detail.lines.reduce((n, l) => n + l.episodes.length, 0)} 个剧集
               </span>
@@ -360,9 +391,21 @@ export function Detail(): JSX.Element {
         <div className="section">
           <div className="section-head">
             <div className="section-title">选集</div>
-            <button type="button" className="btn btn-sm" onClick={() => setReversed((v) => !v)}>
-              <Icon name="filter" size={13} /> {reversed ? '正序' : '倒序'}
-            </button>
+            <div className="hstack">
+              <button
+                type="button"
+                className={`btn btn-sm${selectMode ? ' btn-ghost' : ''}`}
+                onClick={() => {
+                  setSelectMode((v) => !v)
+                  setSelected(new Set())
+                }}
+              >
+                <Icon name="check" size={13} /> {selectMode ? '取消多选' : '选集下载'}
+              </button>
+              <button type="button" className="btn btn-sm" onClick={() => setReversed((v) => !v)}>
+                <Icon name="filter" size={13} /> {reversed ? '正序' : '倒序'}
+              </button>
+            </div>
           </div>
 
           {detail.lines.length > 1 ? (
@@ -381,18 +424,83 @@ export function Detail(): JSX.Element {
             </div>
           ) : null}
 
-          <div className="episode-grid">
-            {episodes.map((ep) => (
-              <Link
-                key={`${ep.index}-${ep.url}`}
-                className="episode"
-                to={`/play/${encodeURIComponent(siteKey)}/${encodeURIComponent(vodId)}/${lineIndex}/${ep.index}`}
-                title={ep.name}
-              >
-                {ep.name}
-              </Link>
-            ))}
+          <div className={`episode-grid${selectMode ? ' ep-grid-select' : ''}`}>
+            {episodes.map((ep) =>
+              selectMode ? (
+                <button
+                  key={`${ep.index}-${ep.url}`}
+                  type="button"
+                  className={`episode selectable${selected.has(ep.index) ? ' selected' : ''}`}
+                  title={ep.name}
+                  onClick={() => {
+                    setSelected((prev) => {
+                      const next = new Set(prev)
+                      if (next.has(ep.index)) next.delete(ep.index)
+                      else next.add(ep.index)
+                      return next
+                    })
+                  }}
+                >
+                  {selected.has(ep.index) ? '✓ ' : ''}{ep.name}
+                </button>
+              ) : (
+                <Link
+                  key={`${ep.index}-${ep.url}`}
+                  className="episode"
+                  to={`/play/${encodeURIComponent(siteKey)}/${encodeURIComponent(vodId)}/${lineIndex}/${ep.index}`}
+                  title={ep.name}
+                >
+                  {ep.name}
+                </Link>
+              )
+            )}
           </div>
+
+          {selectMode ? (
+            <div className="ep-select-bar">
+              <span className="fs-13">已选 <b>{selected.size}</b> 集</span>
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => setSelected(new Set(episodes.map((e) => e.index)))}
+              >
+                全选本线路
+              </button>
+              <button type="button" className="btn btn-sm" onClick={() => setSelected(new Set())}>
+                清空
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm btn-primary"
+                disabled={!selected.size || downloading}
+                onClick={() => {
+                  const cur = detail.lines[lineIndex]
+                  if (!cur) return
+                  const chosen = episodes.filter((e) => selected.has(e.index))
+                  setDownloading(true)
+                  void startDownloads(
+                    chosen.map((ep) => ({
+                      siteKey,
+                      siteName: detail.siteName,
+                      vodId,
+                      vodName: detail.vod_name,
+                      lineIndex,
+                      lineName: cur.name,
+                      epIndex: ep.index,
+                      epName: ep.name,
+                      rawUrl: ep.url
+                    }))
+                  ).finally(() => {
+                    setDownloading(false)
+                    setSelectMode(false)
+                    setSelected(new Set())
+                  })
+                }}
+              >
+                <Icon name="download" size={14} /> 下载已选（{selected.size}）
+              </button>
+            </div>
+          ) : null}
         </div>
       ) : null}
     </div>

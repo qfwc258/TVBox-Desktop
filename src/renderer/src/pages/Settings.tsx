@@ -607,6 +607,46 @@ function GeneralSettings({ settings, onPatch }: GeneralProps): JSX.Element {
             <div className="field-hint">单个站点搜索与详情请求的最长等待时间</div>
           </div>
           <div className="field">
+            <label>下载并发（同时下几集）</label>
+            <input
+              className="input"
+              type="number"
+              min={1}
+              max={8}
+              value={draft.download?.concurrency ?? 2}
+              onChange={(e) =>
+                setDraft({
+                  ...draft,
+                  download: {
+                    ...(draft.download ?? { dir: '', concurrency: 2, segmentConcurrency: 8 }),
+                    concurrency: clampInt(e.target.value, 1, 8, 2)
+                  }
+                })
+              }
+            />
+            <div className="field-hint">同时下载几集，过大可能被源站限流（1–8）</div>
+          </div>
+          <div className="field">
+            <label>分片并发（单集内）</label>
+            <input
+              className="input"
+              type="number"
+              min={1}
+              max={32}
+              value={draft.download?.segmentConcurrency ?? 8}
+              onChange={(e) =>
+                setDraft({
+                  ...draft,
+                  download: {
+                    ...(draft.download ?? { dir: '', concurrency: 2, segmentConcurrency: 8 }),
+                    segmentConcurrency: clampInt(e.target.value, 1, 32, 8)
+                  }
+                })
+              }
+            />
+            <div className="field-hint">单集同时拉几个 m3u8 分片（1–32）</div>
+          </div>
+          <div className="field">
             <label>界面密度</label>
             <select
               className="input"
@@ -653,6 +693,44 @@ function GeneralSettings({ settings, onPatch }: GeneralProps): JSX.Element {
             onChange={(e) => setDraft({ ...draft, userAgent: e.target.value })}
           />
           <div className="field-hint">部分站点会校验 UA，异常时可以先恢复默认</div>
+        </div>
+
+        <div className="field" style={{ marginTop: 8 }}>
+          <label>下载目录</label>
+          <div className="hstack">
+            <input
+              className="input mono grow"
+              placeholder="留空 = 首次下载时弹窗选择"
+              value={draft.download?.dir ?? ''}
+              onChange={(e) =>
+                setDraft({
+                  ...draft,
+                  download: {
+                    ...(draft.download ?? { dir: '', concurrency: 2, segmentConcurrency: 8 }),
+                    dir: e.target.value
+                  }
+                })
+              }
+            />
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={async () => {
+                const picked = await window.api.download.pickDir()
+                if (!picked) return
+                setDraft({
+                  ...draft,
+                  download: {
+                    ...(draft.download ?? { dir: '', concurrency: 2, segmentConcurrency: 8 }),
+                    dir: picked
+                  }
+                })
+              }}
+            >
+              <Icon name="folder" size={13} /> 选择…
+            </button>
+          </div>
+          <div className="field-hint">剧集下载到这个目录下，按片名分文件夹；留空则首次下载时让你选</div>
         </div>
 
         <div className="divider" />

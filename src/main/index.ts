@@ -44,6 +44,17 @@ import {
   updateSource
 } from './services/sources'
 import { flushStore } from './services/store'
+import {
+  cancelDownload,
+  clearDoneDownloads,
+  initDownloads,
+  listDownloads,
+  pauseDownload,
+  removeDownload,
+  resumeDownload,
+  setDownloadEmitter,
+  startDownloads
+} from './services/download'
 
 // ── 数据目录：跟着程序走，不写 C 盘用户目录 ────────────────────────────────
 // 开发时是项目根下的 data/；打包后是 exe 同级的 data/（免安装便携形态）。
@@ -278,6 +289,35 @@ function registerIpc(): void {
   ipcMain.handle(IPC.aiSummaryVisual, (_e, input: AiSummaryInput, frames: AiFrame[]) =>
     summarizeEpisodeVisual(input, frames)
   )
+
+  /* ---------- 下载 ---------- */
+  // 进度推送：download.ts 里每次 patch 都会回调这里，转发给渲染进程
+  setDownloadEmitter((progress) => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send(IPC.downloadProgress, progress)
+    }
+  })
+
+  ipcMain.handle(IPC.downloadList, () => listDownloads())
+  ipcMain.handle(IPC.downloadStart, async (_e, inputs) => startDownloads(inputs))
+  ipcMain.handle(IPC.downloadPause, (_e, id: string) => pauseDownload(id))
+  ipcMain.handle(IPC.downloadResume, (_e, id: string) => resumeDownload(id))
+  ipcMain.handle(IPC.downloadCancel, (_e, id: string) => cancelDownload(id))
+  ipcMain.handle(IPC.downloadRemove, (_e, id: string) => removeDownload(id))
+  ipcMain.handle(IPC.downloadClearDone, () => clearDoneDownloads())
+  ipcMain.handle(IPC.downloadPickDir, async (): Promise<string | null> => {
+    if (!mainWindow) return null
+    const result = await dialog.showOpenDialog(mainWindow, {
+      title: '选择下载目录',
+      properties: ['openDirectory', 'createDirectory']
+    })
+    return result.canceled ? null : (result.filePaths[0] ?? null)
+  })
+  ipcMain.handle(IPC.downloadOpenFolder, async (_e, target: string): Promise<void> => {
+    // 传目录就直接打开；传文件则在资源管理器里定位（Windows/macOS 行为差异由 shell 兜底）
+    if (!target) return
+    await shell.openPath(target)
+  })
 }
 
 void app.whenReady().then(async () => {
@@ -301,6 +341,8 @@ void app.whenReady().then(async () => {
 
   registerIpc()
   await hydrate()
+  // 恢复上次未完成的下载任务（中断的重新排队）；进度 emitter 已在 registerIpc 里接好
+  await initDownloads()
   // 装完即用：一个配置源都没有时（全新安装）自动装好内置订阅并同步一次，
   // 用户打开就能搜、能看直播，不必先自己去找订阅地址。
   await ensureBundledSources()

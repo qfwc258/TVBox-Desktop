@@ -1821,3 +1821,89 @@
   transition: width var(--dur, 160ms) linear;
 }
 
+
+/* ---------- 下载管理 ---------- */
+.dl-row {
+  align-items: center;
+}
+
+.dl-row .list-row-main {
+  min-width: 0;
+}
+
+.dl-error {
+  color: var(--danger);
+  font-size: 12px;
+}
+
+.dl-pct {
+  min-width: 42px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.dl-track {
+  margin-top: 8px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--bg-3);
+  overflow: hidden;
+}
+
+.dl-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--accent);
+  transition: width var(--dur, 160ms) linear;
+}
+
+.dl-fill.done {
+  background: var(--success);
+}
+
+/* 详情页下载入口 */
+.detail-download-box {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-2);
+}
+
+.detail-download-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.detail-download-hint {
+  color: var(--text-3);
+  font-size: 12px;
+}
+
+.ep-grid-select .episode.selectable {
+  cursor: pointer;
+  user-select: none;
+}
+
+.ep-grid-select .episode.selected {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.ep-select-bar {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 12px;
+  padding: 10px 14px;
+  border: 1px solid var(--accent-border);
+  border-radius: var(--radius);
+  background: var(--accent-soft);
+  box-shadow: var(--shadow-2);
+  z-index: 2;
+}

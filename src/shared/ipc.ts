@@ -62,7 +62,23 @@ export const IPC = {
 
   aiSummary: 'ai:summary',
   /** 带上从播放器里抽出来的画面，让模型真的看一遍 */
-  aiSummaryVisual: 'ai:summary-visual'
+  aiSummaryVisual: 'ai:summary-visual',
+
+  /* ---------- 下载 ---------- */
+  downloadList: 'download:list',
+  /** 批量入队；返回刚加入的任务 */
+  downloadStart: 'download:start',
+  downloadPause: 'download:pause',
+  downloadResume: 'download:resume',
+  downloadCancel: 'download:cancel',
+  downloadRemove: 'download:remove',
+  downloadClearDone: 'download:clear-done',
+  /** 弹窗选下载目录，返回绝对路径或 null */
+  downloadPickDir: 'download:pick-dir',
+  /** 在系统文件管理器里打开目录 / 定位到文件 */
+  downloadOpenFolder: 'download:open-folder',
+  /** 主进程 → 渲染进程：单任务进度推送 */
+  downloadProgress: 'download:progress'
 } as const
 
 export type IpcChannel = (typeof IPC)[keyof typeof IPC]

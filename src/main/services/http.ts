@@ -1,4 +1,9 @@
 import iconv from 'iconv-lite'
+import { createWriteStream } from 'node:fs'
+import { mkdir } from 'node:fs/promises'
+import { dirname } from 'node:path'
+import { pipeline } from 'node:stream/promises'
+import { Readable } from 'node:stream'
 
 /**
  * 统一网络层：所有对外请求都从这里走。
@@ -105,6 +110,116 @@ export function parseLooseJson<T = unknown>(text: string): T {
     const end = cleaned.lastIndexOf('}')
     if (start >= 0 && end > start) return JSON.parse(cleaned.slice(start, end + 1)) as T
     throw new Error('返回内容不是合法 JSON')
+  }
+}
+
+/**
+ * 下载到文件：流式写盘，不把整个文件读进内存（一集可能几百 MB）。
+ *
+ * 与 request() 的区别：
+ *  · 支持外部 AbortSignal，暂停/取消时能立刻掐断；
+ *  · 支持 Range（断点续传）与自定义请求头（Referer / UA，采集站强校验）；
+ *  · 边下边回报字节数，速度由调用方按时间差算。
+ *
+ * 返回 { total, resumable }：total 是响应声称的总字节数（含已存在部分），
+ * resumable=true 表示服务器接受了 Range、这次是接着写。
+ */
+export interface DownloadToFileOptions {
+  header?: Record<string, string>
+  timeoutMs?: number
+  signal?: AbortSignal
+  /** Range 起始字节；传了就带 Range: bytes=N- */
+  startAt?: number
+  /** 追加写（断点续传时 true，否则截断重写） */
+  append?: boolean
+  onBytes?: (done: number, total: number) => void
+}
+
+export async function downloadToFile(
+  url: string,
+  dest: string,
+  options: DownloadToFileOptions = {}
+): Promise<{ total: number; resumable: boolean; done: number }> {
+  const controller = new AbortController()
+  // 下载大文件不能套 20s 默认超时：只在外层显式给 timeoutMs 时才设看门狗
+  const timer = options.timeoutMs
+    ? setTimeout(() => controller.abort(), options.timeoutMs)
+    : null
+  // 外部 signal 触发时也 abort 内部 controller
+  const onAbort = (): void => controller.abort()
+  options.signal?.addEventListener('abort', onAbort, { once: true })
+
+  try {
+    await mkdir(dirname(dest), { recursive: true })
+    const headers: Record<string, string> = {
+      'User-Agent': options.header?.['User-Agent'] ?? DEFAULT_UA,
+      Accept: '*/*',
+      ...(options.header ?? {})
+    }
+    if (options.startAt && options.startAt > 0) {
+      headers['Range'] = `bytes=${options.startAt}-`
+    }
+    const res = await fetch(url, {
+      method: 'GET',
+      headers,
+      redirect: 'follow',
+      signal: controller.signal
+    })
+    if (!res.ok && res.status !== 206) {
+      throw new Error(`HTTP ${res.status} ${res.statusText}`)
+    }
+    const resumable = res.status === 206
+    const contentLength = Number(res.headers.get('content-length') ?? 0) || 0
+    const total = (options.startAt ?? 0) + contentLength
+    if (!res.body) throw new Error('响应没有内容')
+
+    let done = options.startAt ?? 0
+    let lastReport = 0
+    const nodeStream = Readable.fromWeb(res.body as Parameters<typeof Readable.fromWeb>[0])
+    // 用 transform 统计字节：Node 18+ 的 fetch body 是 Web ReadableStream
+    const counting = async function* (): AsyncGenerator<Uint8Array> {
+      for await (const chunk of nodeStream) {
+        const buf = chunk as Uint8Array
+        done += buf.byteLength
+        const now = Date.now()
+        if (now - lastReport > 120) {
+          lastReport = now
+          options.onBytes?.(done, total)
+        }
+        yield buf
+      }
+    }
+    await pipeline(
+      Readable.from(counting()),
+      createWriteStream(dest, { flags: options.append ? 'a' : 'w' })
+    )
+    options.onBytes?.(done, total)
+    return { total, resumable, done }
+  } finally {
+    if (timer) clearTimeout(timer)
+    options.signal?.removeEventListener('abort', onAbort)
+  }
+}
+
+/**
+ * 探测直链是否支持 Range（用于 mp4 断点续传）。
+ * 带 Range: bytes=0-0 请求一个字节，206 即支持。
+ */
+export async function probeRange(
+  url: string,
+  header: Record<string, string> = {},
+  signal?: AbortSignal
+): Promise<boolean> {
+  try {
+    const res = await fetch(url, {
+      method: 'GET',
+      headers: { 'User-Agent': header['User-Agent'] ?? DEFAULT_UA, Range: 'bytes=0-0', ...header },
+      redirect: 'follow',
+      signal
+    })
+    return res.status === 206
+  } catch {
+    return false
   }
 }
 

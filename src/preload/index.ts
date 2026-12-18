@@ -10,6 +10,8 @@ import type {
   CategoryPage,
   ConfigSource,
   SourcePresetInfo,
+  DownloadProgress,
+  DownloadTask,
   FavoriteItem,
   HistoryItem,
   HomeSection,
@@ -149,6 +151,38 @@ const api = {
     /** frames 是渲染进程从 <video> 抽的帧，走 IPC 传给主进程拼成多模态请求 */
     summarizeVisual: (input: AiSummaryInput, frames: AiFrame[]): Promise<AiSummaryResult> =>
       ipcRenderer.invoke(IPC.aiSummaryVisual, input, frames)
+  },
+
+  download: {
+    list: (): Promise<DownloadTask[]> => ipcRenderer.invoke(IPC.downloadList),
+    start: (
+      inputs: Array<{
+        siteKey: string
+        siteName: string
+        vodId: string
+        vodName: string
+        lineIndex: number
+        lineName: string
+        epIndex: number
+        epName: string
+        rawUrl: string
+      }>
+    ): Promise<DownloadTask[]> => ipcRenderer.invoke(IPC.downloadStart, inputs),
+    pause: (id: string): Promise<void> => ipcRenderer.invoke(IPC.downloadPause, id),
+    resume: (id: string): Promise<void> => ipcRenderer.invoke(IPC.downloadResume, id),
+    cancel: (id: string): Promise<void> => ipcRenderer.invoke(IPC.downloadCancel, id),
+    remove: (id: string): Promise<void> => ipcRenderer.invoke(IPC.downloadRemove, id),
+    clearDone: (): Promise<void> => ipcRenderer.invoke(IPC.downloadClearDone),
+    pickDir: (): Promise<string | null> => ipcRenderer.invoke(IPC.downloadPickDir),
+    openFolder: (target: string): Promise<void> => ipcRenderer.invoke(IPC.downloadOpenFolder, target),
+    /** 订阅进度事件，返回取消订阅的函数 */
+    onProgress: (cb: (progress: DownloadProgress) => void): (() => void) => {
+      const listener = (_e: unknown, progress: DownloadProgress): void => cb(progress)
+      ipcRenderer.on(IPC.downloadProgress, listener)
+      return () => {
+        ipcRenderer.removeListener(IPC.downloadProgress, listener)
+      }
+    }
   }
 }
 

@@ -5,6 +5,8 @@ import type {
   CategoryBucket,
   CategoryPage,
   ConfigSource,
+  DownloadProgress,
+  DownloadTask,
   FavoriteItem,
   HistoryGroup,
   HistoryItem,
@@ -22,6 +24,19 @@ export interface Toast {
   id: number
   kind: 'info' | 'success' | 'warn' | 'danger'
   text: string
+}
+
+/** 从详情页集信息凑出来的下载入队参数（与 main/services/download.ts 保持一致） */
+export interface DownloadStartInput {
+  siteKey: string
+  siteName: string
+  vodId: string
+  vodName: string
+  lineIndex: number
+  lineName: string
+  epIndex: number
+  epName: string
+  rawUrl: string
 }
 
 /** 收藏与历史都以 `${siteKey}::${vodId}` 为主键：同一部片换源后剧集地址不同，进度不能通用 */
@@ -388,6 +403,16 @@ interface AppState {
   /** 这一轮启动有没有拉过首页内容位（Home.tsx 用它决定要不要自动触发） */
   homeLoaded: boolean
 
+  /** 下载任务列表（主进程是权威，这里通过 list + progress 事件同步） */
+  downloads: DownloadTask[]
+  loadDownloads: () => Promise<void>
+  startDownloads: (inputs: DownloadStartInput[]) => Promise<void>
+  pauseDownload: (id: string) => Promise<void>
+  resumeDownload: (id: string) => Promise<void>
+  cancelDownload: (id: string) => Promise<void>
+  removeDownload: (id: string) => Promise<void>
+  clearDoneDownloads: () => Promise<void>
+
   init: () => Promise<void>
   refreshSources: () => Promise<void>
   refreshSites: () => Promise<void>
@@ -449,6 +474,8 @@ export const useApp = create<AppState>((set, get) => ({
   homeLoading: false,
   homeLoaded: false,
 
+  downloads: [],
+
   async init() {
     const [info, settings, sources, sites, presets, library] = await Promise.all([
       window.api.info(),
@@ -458,6 +485,7 @@ export const useApp = create<AppState>((set, get) => ({
       window.api.sources.presets(),
       window.api.library.get()
     ])
+    const downloads = await window.api.download.list()
     set({
       info,
       settings,
@@ -466,9 +494,25 @@ export const useApp = create<AppState>((set, get) => ({
       presets,
       favorites: library.favorites,
       history: library.history,
+      downloads,
       ready: true
     })
     applyTheme(settings)
+
+    // 下载进度推送：只更新对应那条任务，避免整表替换导致列表抖动
+    window.api.download.onProgress((p: DownloadProgress) => {
+      set((s) => {
+        const idx = s.downloads.findIndex((t) => t.id === p.id)
+        if (idx < 0) {
+          // 新任务：重新拉一次列表
+          void window.api.download.list().then((list) => set({ downloads: list }))
+          return s
+        }
+        const next = [...s.downloads]
+        next[idx] = { ...next[idx], ...p }
+        return { downloads: next }
+      })
+    })
   },
 
   async refreshSources() {
@@ -798,6 +842,55 @@ export const useApp = create<AppState>((set, get) => ({
       set({ homeLoading: false, homeLoaded: true })
       get().notify(`首页内容位拉取失败：${(err as Error).message}`, 'danger')
     }
+  },
+
+  async loadDownloads() {
+    set({ downloads: await window.api.download.list() })
+  },
+
+  async startDownloads(inputs) {
+    if (!inputs.length) return
+    try {
+      // 首次下载：目录还没选过就弹窗选一次，并存进设置
+      if (!get().settings?.download?.dir) {
+        const picked = await window.api.download.pickDir()
+        if (!picked) return // 用户取消
+        await get().updateSettings({ download: { ...get().settings!.download, dir: picked } })
+        get().notify(`下载目录已设为 ${picked}`, 'success')
+      }
+      const added = await window.api.download.start(inputs)
+      await get().loadDownloads()
+      if (added.length) get().notify(`已加入下载队列：${added.length} 集`, 'success')
+      else get().notify('这些剧集已经在下载队列里了', 'info')
+    } catch (err) {
+      get().notify(`加入下载失败：${(err as Error).message}`, 'danger')
+    }
+  },
+
+  async pauseDownload(id) {
+    await window.api.download.pause(id)
+    await get().loadDownloads()
+  },
+
+  async resumeDownload(id) {
+    await window.api.download.resume(id)
+    await get().loadDownloads()
+  },
+
+  async cancelDownload(id) {
+    await window.api.download.cancel(id)
+    await get().loadDownloads()
+  },
+
+  async removeDownload(id) {
+    await window.api.download.remove(id)
+    await get().loadDownloads()
+  },
+
+  async clearDoneDownloads() {
+    await window.api.download.clearDone()
+    await get().loadDownloads()
+    get().notify('已清空完成 / 取消 / 失败的任务', 'success')
   },
 
   notify(text, kind = 'info') {

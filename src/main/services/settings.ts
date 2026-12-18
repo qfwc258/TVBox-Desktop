@@ -16,7 +16,9 @@ export const DEFAULT_SETTINGS: AppSettings = {
   externalPlayer: { command: '', args: ['{url}'], prefer: ['PotPlayer', 'mpv', 'VLC'] },
   window: { width: 1440, height: 900 },
   // API Key 默认留空：没填之前「AI 总结本集」按钮会提示去设置页填
-  ai: { apiKey: '', model: 'deepseek-flash', baseUrl: '' }
+  ai: { apiKey: '', model: 'deepseek-flash', baseUrl: '' },
+  // 下载目录默认空 = 首次下载时弹窗选；并发取保守值，别一上来打爆源站
+  download: { dir: '', concurrency: 2, segmentConcurrency: 8 }
 }
 
 export async function getSettings(): Promise<AppSettings> {
@@ -26,7 +28,8 @@ export async function getSettings(): Promise<AppSettings> {
     ...stored,
     externalPlayer: { ...DEFAULT_SETTINGS.externalPlayer, ...(stored.externalPlayer ?? {}) },
     window: { ...DEFAULT_SETTINGS.window, ...(stored.window ?? {}) },
-    ai: { ...DEFAULT_SETTINGS.ai, ...(stored.ai ?? {}) }
+    ai: { ...DEFAULT_SETTINGS.ai, ...(stored.ai ?? {}) },
+    download: { ...DEFAULT_SETTINGS.download, ...(stored.download ?? {}) }
   }
 }
 

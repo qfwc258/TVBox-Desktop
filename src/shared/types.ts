@@ -361,6 +361,86 @@ export interface AppSettings {
   window: { width: number; height: number }
   /** AI 剧情总结（DeepSeek） */
   ai: AiSettings
+  /** 下载设置 */
+  download: DownloadSettings
+}
+
+/** 下载设置：目录为空表示「还没选过」，首次下载时弹窗选 */
+export interface DownloadSettings {
+  /** 下载根目录的绝对路径；空串 = 首次下载时选择 */
+  dir: string
+  /** 同时下载几集（任务级并发，默认 2） */
+  concurrency: number
+  /** 单集内同时拉几个分片（默认 8） */
+  segmentConcurrency: number
+}
+
+/* ---------- 下载 ---------- */
+
+/** 一条下载任务的状态 */
+export type DownloadStatus =
+  | 'queued'
+  | 'resolving'
+  | 'downloading'
+  | 'paused'
+  | 'done'
+  | 'error'
+  | 'canceled'
+
+/** 下载地址类型：HLS 分片流 / 直链文件 / 未知（尚未解析） */
+export type DownloadKind = 'hls' | 'file' | 'unknown'
+
+/**
+ * 一条下载任务。main 进程持有权威状态并落盘，渲染进程通过 list + progress 事件同步。
+ * id 由 `${siteKey}::${vodId}::${lineIndex}::${epIndex}` 生成，天然去重。
+ */
+export interface DownloadTask {
+  id: string
+  siteKey: string
+  siteName: string
+  vodId: string
+  vodName: string
+  /** 剧集目录名（归一化片名），同一部剧的所有集放同一个文件夹 */
+  dirName: string
+  lineIndex: number
+  lineName: string
+  epIndex: number
+  epName: string
+  /** 详情页里的原始地址（可能是分享页） */
+  rawUrl: string
+  /** 解析后的真实地址 */
+  resolvedUrl?: string
+  kind: DownloadKind
+  status: DownloadStatus
+  /** 0–100 */
+  progress: number
+  bytesDone: number
+  bytesTotal: number
+  /** 每秒字节数 */
+  speed: number
+  segmentsTotal: number
+  segmentsDone: number
+  /** 最终文件路径 */
+  outPath: string
+  error?: string
+  createdAt: number
+  updatedAt: number
+}
+
+/** 主进程 → 渲染进程：单个任务的进度推送 */
+export interface DownloadProgress {
+  id: string
+  status: DownloadStatus
+  progress: number
+  bytesDone: number
+  bytesTotal: number
+  speed: number
+  segmentsTotal: number
+  segmentsDone: number
+  kind?: DownloadKind
+  resolvedUrl?: string
+  outPath?: string
+  error?: string
 }
 
 export interface AiSettings {

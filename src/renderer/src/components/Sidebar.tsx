@@ -16,12 +16,17 @@ export function Sidebar(): JSX.Element {
   const updateSettings = useApp((s) => s.updateSettings)
 
   const enabledSites = sites.filter((s) => s.enabled && !s.unsupported).length
+  const downloads = useApp((s) => s.downloads)
+  const downloadingCount = downloads.filter((t) =>
+    ['queued', 'resolving', 'downloading'].includes(t.status)
+  ).length
 
   const nav: NavDef[] = [
     { to: '/', label: '首页', icon: 'home' },
     { to: '/search', label: '分类浏览', icon: 'grid' },
     { to: '/live', label: '电视直播', icon: 'live' },
     { to: '/library', label: '收藏与历史', icon: 'star' },
+    { to: '/download', label: '下载管理', icon: 'download', count: downloadingCount || undefined },
     { to: '/sites', label: '影视源', icon: 'layers', count: enabledSites },
     { to: '/settings', label: '设置', icon: 'settings', count: sources.length || undefined }
   ]
