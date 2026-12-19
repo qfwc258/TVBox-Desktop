@@ -67,6 +67,16 @@ function safeName(s: string): string {
     .slice(0, 120)
 }
 
+/**
+ * 临时目录名必须安全化：task id 形如 "site::vod::line::ep"，含 Windows 禁用的冒号。
+ * 直接拿 id 拼路径会在 Windows 上触发 `ENOENT: no such file or directory, mkdir`
+ * （Linux/macOS 冒号合法，所以只有 Windows 用户会遇到）。
+ * runTask 与 cleanupTemp 共用本函数，保证「创建」与「清理」指向同一路径。
+ */
+function tempDirName(id: string): string {
+  return `${TMP_PREFIX}${safeName(id)}`
+}
+
 function snapshot(): DownloadTask[] {
   return [...tasks.values()]
 }
@@ -222,7 +232,7 @@ async function cleanupTemp(id: string): Promise<void> {
   const settings = await getSettings()
   const root = settings.download.dir
   if (!root) return
-  await rm(join(root, `${TMP_PREFIX}${id}`), { recursive: true, force: true }).catch(() => undefined)
+  await rm(join(root, tempDirName(id)), { recursive: true, force: true }).catch(() => undefined)
 }
 
 /* ---------- 队列调度 ---------- */
@@ -270,7 +280,7 @@ async function runTask(id: string, t: DownloadTask): Promise<void> {
     // 请求头：站点 header 规则 + 默认 UA；TS 分片强校验 Referer
     const header = await headersForTask(t, finalUrl)
 
-    const tmpDir = join(dl.dir, `${TMP_PREFIX}${id}`)
+    const tmpDir = join(dl.dir, tempDirName(id))
     await mkdir(tmpDir, { recursive: true })
 
     if (kind === 'hls') {
