@@ -11,6 +11,15 @@ files:
   - out/**/*
   - package.json
 
+# 蜘蛛运行时资源（JS 库 / bootstrap / Python runner / JVM shim）放到 exe 同级 spider/
+# 开发态从 assets/spider 读取，打包态从 exe 同级 spider/ 读取（见各 spider 服务的 resourceRoot）
+extraResources:
+  - from: assets/spider
+    to: spider
+    filter:
+      - '**/*'
+      - '!**/*.map'
+
 # Windows 目标：NSIS 安装包 + 免安装 zip
 win:
   target:

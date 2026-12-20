@@ -5,6 +5,7 @@ import { cmsItemToVod } from './search'
 import { getSettings } from './settings'
 import { getSites, resolveHeader } from './sites'
 import { getParsed, listSources } from './sources'
+import { spiderCategoryVods, spiderHome } from './spider'
 
 /** 每个内容位最多放多少条。首页是横向滑动的，太多没必要，也省流量 */
 const LIMIT = 24
@@ -44,9 +45,9 @@ function matchSite(sites: Site[], ref: string): Site | undefined {
   )
 }
 
-/** 只对苹果CMS 类型的站点拉内容：网页规则站的「最近更新」得靠 HTML 规则，暂时不做 */
+/** 苹果CMS 与蜘蛛站点都能提供首页内容位 */
 function isCms(site: Site): boolean {
-  return (site.type === 3 || site.type === 4) && site.enabled && !site.unsupported && !!site.api
+  return (!!site.spiderKind || site.type === 3 || site.type === 4) && site.enabled && !site.unsupported && !!site.api
 }
 
 async function buildPlan(): Promise<{ plans: Plan[]; missing: HomeSection[] }> {
@@ -126,19 +127,27 @@ async function loadSection(plan: Plan): Promise<HomeSection> {
     siteName: plan.site.name
   }
   try {
-    // ac=detail 会连 vod_play_url 一起带回来，点进详情就不用再请求一次
-    const url = plan.typeId
-      ? buildCmsBrowseUrl(plan.site, 'detail', [plan.typeId], 1)
-      : buildCmsUrl(plan.site, { ac: 'detail', pg: 1 })
-    const text = await fetchText(url, { header: await resolveHeader(plan.site, url) })
-    const payload = parseLooseJson(text)
-    if (!isCmsOk(payload)) {
-      const msg = String((payload as Record<string, unknown>)?.msg ?? '') || 'code 非成功'
-      return { ...base, items: [], error: `接口返回异常：${msg}` }
+    let items: ReturnType<typeof cmsItemToVod>[]
+    if (plan.site.spiderKind) {
+      items = plan.typeId
+        ? (await spiderCategoryVods(plan.site, plan.typeId, 1)).list
+        : await spiderHome(plan.site)
+      items = items.slice(0, LIMIT)
+    } else {
+      // ac=detail 会连 vod_play_url 一起带回来，点进详情就不用再请求一次
+      const url = plan.typeId
+        ? buildCmsBrowseUrl(plan.site, 'detail', [plan.typeId], 1)
+        : buildCmsUrl(plan.site, { ac: 'detail', pg: 1 })
+      const text = await fetchText(url, { header: await resolveHeader(plan.site, url) })
+      const payload = parseLooseJson(text)
+      if (!isCmsOk(payload)) {
+        const msg = String((payload as Record<string, unknown>)?.msg ?? '') || 'code 非成功'
+        return { ...base, items: [], error: `接口返回异常：${msg}` }
+      }
+      items = asArray<Record<string, unknown>>((payload as Record<string, unknown>)?.list)
+        .slice(0, LIMIT)
+        .map((item) => cmsItemToVod(item, plan.site))
     }
-    const items = asArray<Record<string, unknown>>((payload as Record<string, unknown>)?.list)
-      .slice(0, LIMIT)
-      .map((item) => cmsItemToVod(item, plan.site))
     if (!items.length) return { ...base, items: [], error: '这一个内容位没有返回数据' }
     return { ...base, items }
   } catch (err) {

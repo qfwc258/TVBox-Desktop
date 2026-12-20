@@ -5,6 +5,7 @@ import { fetchText, matchHeaderRules } from './http'
 import { getSettings } from './settings'
 import { getParsed, listSources } from './sources'
 import { readStore, writeStore } from './store'
+import { spiderHealth } from './spider'
 
 const NAME = 'sites'
 
@@ -115,6 +116,10 @@ export async function testSite(key: string): Promise<TestResult> {
   const start = Date.now()
 
   try {
+    if (site.spiderKind) {
+      const r = await spiderHealth(site)
+      return { ok: r.ok, ms: Date.now() - start, message: r.message }
+    }
     if (site.type === 3 || site.type === 4) {
       const url = buildCmsUrl(site, { ac: 'detail', pg: 1 })
       const header = await resolveHeader(site, url)

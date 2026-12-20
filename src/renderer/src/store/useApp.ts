@@ -412,6 +412,9 @@ interface AppState {
   cancelDownload: (id: string) => Promise<void>
   removeDownload: (id: string) => Promise<void>
   clearDoneDownloads: () => Promise<void>
+  pauseAllDownloads: () => Promise<void>
+  resumeAllDownloads: () => Promise<void>
+  removeAllDownloads: () => Promise<void>
 
   init: () => Promise<void>
   refreshSources: () => Promise<void>
@@ -891,6 +894,32 @@ export const useApp = create<AppState>((set, get) => ({
     await window.api.download.clearDone()
     await get().loadDownloads()
     get().notify('已清空完成 / 取消 / 失败的任务', 'success')
+  },
+
+  async pauseAllDownloads() {
+    const targets = get().downloads.filter((t) =>
+      ['queued', 'resolving', 'downloading'].includes(t.status)
+    )
+    if (!targets.length) return
+    await Promise.all(targets.map((t) => window.api.download.pause(t.id)))
+    await get().loadDownloads()
+    get().notify(`已暂停 ${targets.length} 个任务`, 'success')
+  },
+
+  async resumeAllDownloads() {
+    const targets = get().downloads.filter((t) => t.status === 'paused')
+    if (!targets.length) return
+    await Promise.all(targets.map((t) => window.api.download.resume(t.id)))
+    await get().loadDownloads()
+    get().notify(`已继续 ${targets.length} 个任务`, 'success')
+  },
+
+  async removeAllDownloads() {
+    const targets = get().downloads
+    if (!targets.length) return
+    await Promise.all(targets.map((t) => window.api.download.remove(t.id)))
+    await get().loadDownloads()
+    get().notify(`已删除全部 ${targets.length} 个任务`, 'success')
   },
 
   notify(text, kind = 'info') {

@@ -4,6 +4,7 @@ import { fetchText, parseLooseJson } from './http'
 import { cmsItemToVod } from './search'
 import { getSettings } from './settings'
 import { getSites, resolveHeader } from './sites'
+import { spiderCategories, spiderCategoryVods } from './spider'
 
 /**
  * 分类浏览。
@@ -256,11 +257,17 @@ async function loadClasses(site: Site): Promise<SiteClass[]> {
 
   const task = (async (): Promise<SiteClass[]> => {
     try {
-      const url = buildCmsUrl(site, { ac: 'list' })
-      const text = await fetchText(url, { header: await resolveHeader(site, url) })
-      const payload = parseLooseJson(text)
-      if (!isCmsOk(payload)) return []
-      const classes = normalizeClasses((payload as Record<string, unknown>).class)
+      let classes: SiteClass[]
+      if (site.spiderKind) {
+        const cats = await spiderCategories(site)
+        classes = cats.map((c) => ({ id: String(c.type_id), name: String(c.type_name), pid: '0' }))
+      } else {
+        const url = buildCmsUrl(site, { ac: 'list' })
+        const text = await fetchText(url, { header: await resolveHeader(site, url) })
+        const payload = parseLooseJson(text)
+        if (!isCmsOk(payload)) return []
+        classes = normalizeClasses((payload as Record<string, unknown>).class)
+      }
       // 期间换过配置源就别写回缓存了，否则上一套源的分类树会盖住新的
       if (gen === categoryGeneration) classCache.set(site.key, { at: Date.now(), classes })
       return classes
@@ -278,7 +285,9 @@ async function loadClasses(site: Site): Promise<SiteClass[]> {
 
 /** 汇总各站点的分类，按「大类 → 子分类」归并后返回目录 */
 export async function listCategories(): Promise<CategoryBucket[]> {
-  const sites = (await getSites()).filter((s) => s.enabled && (s.type === 3 || s.type === 4))
+  const sites = (await getSites()).filter(
+    (s) => s.enabled && (s.spiderKind || s.type === 3 || s.type === 4)
+  )
   const trees = await Promise.all(
     sites.map(async (site) => ({ site, classes: await loadClasses(site) }))
   )
@@ -339,22 +348,30 @@ async function browseSite(
 ): Promise<SitePage> {
   const started = Date.now()
   try {
-    // ac=detail 会把 vod_play_url 一起带回来，详情页就不用再请求一次
-    const url = buildCmsBrowseUrl(site, 'detail', typeIds, page)
-    const text = await fetchText(url, { header: await resolveHeader(site, url) })
-    const ms = Date.now() - started
-    const payload = parseLooseJson(text)
-    if (!isCmsOk(payload)) {
-      const msg = str((payload as Record<string, unknown>)?.msg) || '接口返回异常'
-      return { result: fail(site, `接口返回异常：${msg}`, ms), pageCount: 0 }
+    let list: Vod[]
+    let pageCount: number
+    if (site.spiderKind) {
+      const vp = await spiderCategoryVods(site, typeIds[0] ?? '', page)
+      list = vp.list.slice(0, limit)
+      pageCount = vp.pagecount > 0 ? vp.pagecount : list.length ? page + 1 : page
+    } else {
+      // ac=detail 会把 vod_play_url 一起带回来，详情页就不用再请求一次
+      const url = buildCmsBrowseUrl(site, 'detail', typeIds, page)
+      const text = await fetchText(url, { header: await resolveHeader(site, url) })
+      const payload = parseLooseJson(text)
+      if (!isCmsOk(payload)) {
+        const msg = str((payload as Record<string, unknown>)?.msg) || '接口返回异常'
+        return { result: fail(site, `接口返回异常：${msg}`, Date.now() - started), pageCount: 0 }
+      }
+      const body = payload as Record<string, unknown>
+      const raw = asArray<Record<string, unknown>>(body.list)
+      list = raw.slice(0, limit).map((item) => cmsItemToVod(item, site))
+      // 多数采集站每页固定 20 条，和我们要的 limit 不一定一致，
+      // 所以页数优先读接口自己报的 pagecount，读不到才按「这一页满没满」猜
+      const reported = Number(body.pagecount)
+      pageCount = Number.isFinite(reported) && reported > 0 ? reported : list.length ? page + 1 : page
     }
-    const body = payload as Record<string, unknown>
-    const raw = asArray<Record<string, unknown>>(body.list)
-    const list = raw.slice(0, limit).map((item) => cmsItemToVod(item, site))
-    // 多数采集站每页固定 20 条，和我们要的 limit 不一定一致，
-    // 所以页数优先读接口自己报的 pagecount，读不到才按「这一页满没满」猜
-    const reported = Number(body.pagecount)
-    const pageCount = Number.isFinite(reported) && reported > 0 ? reported : list.length ? page + 1 : page
+    const ms = Date.now() - started
     if (!list.length) return { result: fail(site, '这个分类下没有返回内容', ms), pageCount }
     return {
       result: {

@@ -31,6 +31,8 @@ export interface Site {
   health?: number
   /** 不支持的原因，有值则桌面端会跳过该站点 */
   unsupported?: string
+  /** 蜘蛛类型：JS 脚本 / Python 脚本 / JAR(dex) 插件。有值则走 spider 运行时 */
+  spiderKind?: 'js' | 'py' | 'jar'
   /** 手写配置的网页解析规则 */
   rules?: HtmlRules
 }

@@ -37,6 +37,9 @@ export function Download(): JSX.Element {
   const cancelDownload = useApp((s) => s.cancelDownload)
   const removeDownload = useApp((s) => s.removeDownload)
   const clearDoneDownloads = useApp((s) => s.clearDoneDownloads)
+  const pauseAllDownloads = useApp((s) => s.pauseAllDownloads)
+  const resumeAllDownloads = useApp((s) => s.resumeAllDownloads)
+  const removeAllDownloads = useApp((s) => s.removeAllDownloads)
   const updateSettings = useApp((s) => s.updateSettings)
   const notify = useApp((s) => s.notify)
 
@@ -44,6 +47,8 @@ export function Download(): JSX.Element {
     ['queued', 'resolving', 'downloading', 'paused'].includes(t.status)
   ).length
   const finished = downloads.filter((t) => t.status === 'done').length
+  const pausable = downloads.some((t) => ['queued', 'resolving', 'downloading'].includes(t.status))
+  const resumable = downloads.some((t) => t.status === 'paused')
 
   async function pickDir(): Promise<void> {
     const picked = await window.api.download.pickDir()
@@ -63,6 +68,38 @@ export function Download(): JSX.Element {
           </div>
         </div>
         <div className="hstack">
+          <button
+            type="button"
+            className="btn btn-sm"
+            disabled={!pausable}
+            title="暂停所有进行中的任务"
+            onClick={() => void pauseAllDownloads()}
+          >
+            <Icon name="close" size={14} /> 全部暂停
+          </button>
+          <button
+            type="button"
+            className="btn btn-sm"
+            disabled={!resumable}
+            title="继续所有已暂停的任务"
+            onClick={() => void resumeAllDownloads()}
+          >
+            <Icon name="play" size={14} /> 全部开始
+          </button>
+          <button
+            type="button"
+            className="btn btn-sm btn-danger"
+            disabled={!downloads.length}
+            title="删除列表中的全部任务"
+            onClick={() => {
+              if (window.confirm(`确定删除全部 ${downloads.length} 个下载任务吗？已完成的文件不会被删除。`)) {
+                void removeAllDownloads()
+              }
+            }}
+          >
+            <Icon name="trash" size={14} /> 全部删除
+          </button>
+          <span className="v-divider" />
           <button type="button" className="btn btn-sm" onClick={() => void pickDir()}>
             <Icon name="folder" size={14} /> 更换目录
           </button>

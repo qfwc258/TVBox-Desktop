@@ -76,6 +76,26 @@ function normalizeType(raw: unknown, api: string, rules?: HtmlRules): SiteType {
   return 2
 }
 
+/**
+ * 判定蜘蛛类型（对齐 MisaTV / TVBox 生态惯例）：
+ * - api 是 nodecat:// 或含 .js → JS 蜘蛛（Node vm 运行）
+ * - api 含 .py → Python 蜘蛛（本机 Python 子进程运行）
+ * - type=3 且 api 是 csp_/jar/dex 等插件标识 → JAR 蜘蛛（JVM 运行）
+ * 只有 type=3（聚合/需 Spider）才可能是蜘蛛，其它类型保持 CMS/网页规则。
+ */
+function detectSpiderKind(rawType: unknown, api: string): Site['spiderKind'] {
+  const a = api.toLowerCase()
+  // 即便配置没写 type=3，只要 api 明确是脚本地址也认作蜘蛛
+  const explicitAggregate = rawType === 3 || rawType === '3' ||
+    String(rawType).toLowerCase() === 'spider' || String(rawType).toLowerCase() === 'jar' ||
+    String(rawType).toLowerCase() === 'aggregate'
+  if (a.startsWith('nodecat://') || /\.js(\?|$|#)/i.test(a)) return 'js'
+  if (/\.py(\?|$|#)/i.test(a)) return 'py'
+  // csp_ 插件标识（安卓 TVBox 的 jar/dex 蜘蛛），或显式 aggregate 类型
+  if (explicitAggregate && (/^csp_/i.test(a) || /\.(jar|dex)(\?|$)/i.test(a) || /\bjar\b/i.test(String(rawType)))) return 'jar'
+  return undefined
+}
+
 function flag(raw: unknown, fallback = false): boolean {
   if (raw === undefined || raw === null) return fallback
   if (typeof raw === 'boolean') return raw
@@ -128,6 +148,7 @@ export function normalizeSite(input: unknown, ctx: SiteNormalizeContext): Site |
 
   const rules = normalizeRules(raw.rules ?? raw.ext?.rules)
   const type = normalizeType(raw.type, api, rules)
+  const spiderKind = detectSpiderKind(raw.type, api)
   const key = String(raw.key ?? raw.id ?? `csp_${shortHash(`${name}|${api}`)}`).trim()
 
   const site: Site = {
@@ -135,6 +156,7 @@ export function normalizeSite(input: unknown, ctx: SiteNormalizeContext): Site |
     name: name || key,
     type,
     api,
+    spiderKind,
     ext: typeof raw.ext === 'string' ? raw.ext : raw.ext ? JSON.stringify(raw.ext) : undefined,
     jar: typeof raw.jar === 'string' ? raw.jar : undefined,
     searchable: flag(raw.searchable, true),
@@ -158,7 +180,12 @@ export function normalizeSite(input: unknown, ctx: SiteNormalizeContext): Site |
   }
   if (!Object.keys(site.header ?? {}).length) delete site.header
 
-  // 桌面端不支持的能力，显式标注原因，UI 上灰显而不是静默丢弃
+  // 桌面端不支持的能力，显式标注原因，UI 上灰显而不是静默丢弃。
+  // 蜘蛛站点（js/py/jar）不在这里标 unsupported——由 spider 运行时负责执行与提示。
+  if (spiderKind) {
+    // 蜘蛛站点保留 searchable，交给 spider 层处理
+    return site
+  }
   if (!site.api || /^(proxy|assets|file|clan|to):/i.test(site.api)) {
     site.unsupported = '该站点依赖内置 Spider 或本地资源，桌面端无法直接请求'
     site.searchable = false

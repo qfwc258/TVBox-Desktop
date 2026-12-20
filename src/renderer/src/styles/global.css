@@ -819,6 +819,13 @@ textarea {
   align-items: center;
   gap: var(--gap-s);
 }
+.v-divider {
+  width: 1px;
+  align-self: stretch;
+  min-height: 18px;
+  background: var(--border);
+  margin: 0 2px;
+}
 .vstack {
   display: flex;
   flex-direction: column;
