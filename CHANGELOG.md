@@ -1,5 +1,12 @@
 # 更新日志
 
+## v0.4.1 — 精简 Windows 安装包体积
+
+- **只产出 Windows exe**：构建目标去掉免安装 zip，Release 仅上传 NSIS 安装包。
+- **去除重复依赖**：渲染层依赖（hls.js / react-dom / artplayer 等）已被 Vite 内联进渲染 JS，却因列在 `dependencies` 被 electron-builder 重复打进 asar。现移入 `devDependencies`，asar 由 52MB 降至 8.7MB，包体减少约 43MB。
+- **精简语言包**：Electron 默认打包 55 个 locales（约 49MB），现只保留 `en-US` + `zh-CN`，降至 1.2MB。
+- 整体 win-unpacked 由 422MB 降至 331MB（约 -91MB / -21.6%）。功能与 JS/Python 蜘蛛能力不受影响。
+
 ## v0.4.0 — 蜘蛛源支持 + 下载批量操作
 
 - **蜘蛛源支持**（移植自 MisaTV，GPL-3.0）：
