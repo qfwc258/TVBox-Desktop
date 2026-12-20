@@ -20,14 +20,16 @@ extraResources:
       - '**/*'
       - '!**/*.map'
 
-# Windows 目标：NSIS 安装包 + 免安装 zip
+# Windows 目标：仅 NSIS 安装包（exe）。不生成 zip，减小发布体积与清理负担。
 win:
   target:
     - target: nsis
       arch: [x64]
-    - target: zip
-      arch: [x64]
   artifactName: ${productName}-${version}-${arch}.${ext}
+  # 只保留中英语言包（默认 55 个 locales 约 49MB），其余语言随包无意义
+  electronLanguages:
+    - en-US
+    - zh-CN
 
 nsis:
   oneClick: false
